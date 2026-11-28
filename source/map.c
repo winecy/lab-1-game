@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include "map.h"
 #include "inventory_weight.h"
+#include "entity.h"
 
 // ---- память -------------------------------------------------------------
 
@@ -245,7 +246,8 @@ int move_hero(struct Map *m, struct Player *player, int dx, int dy)
 
 // ---- приключение --------------------------------------------------------
 
-void run_adventure(struct Player *player, int *day, int *hour,char item_names[MAX_ITEMS][MAX_NAME_LEN])
+void run_adventure(struct Player *player, int *day, int *hour,
+                   char item_names[MAX_ITEMS][MAX_NAME_LEN])
 {
     if (!player) { printf("Сначала создайте персонажа!\n"); return; }
     if (player->stamina <= 0) { printf("Нет выносливости! Отдохните.\n"); return; }
@@ -256,18 +258,28 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
     if (!m) { printf("Ошибка памяти!\n"); return; }
 
     generate_forest(m, player);
+    int ent_count = 0;
+    struct Entity *ents = generate_entities(m, m->floors_passed, &ent_count);
+
+    char event[EVENT_MSG_MAX] = "Вы вошли в лес...";
     int running = 1, evacuate = 0;
+    int trip_resources = 0, trip_monsters = 0;
 
     while (running) {
-        print_map(m);
-        printf("HP:%d/%d | Вын:%d/%d | Золото:%d | Этаж:%d | Время:%d:00\n",
+        /* ---------- RENDER ---------- */
+        entity_render(m, ents, ent_count);
+        printf("HP:%d/%d | Вын:%d/%d | Атака:%d | Защита:%d | Золото:%d | Этаж:%d | Время:%d:00\n",
                player->hp, player->max_hp, player->stamina, player->max_stamina,
-               player->gold, m->floors_passed + 1, *hour);
-        printf("Вес:%d/%d [%s]\n", player->backpack.current_weight,
+               player->attack, player->defense, player->gold,
+               m->floors_passed + 1, *hour);
+        printf("Вес:%d/%d [%s]\n",
+               player->backpack.current_weight,
                player->backpack.max_capacity,
                load_state_name(player->backpack.state));
+        printf("Событие: %s\n", event);
         printf("Ход (WASD / Q) > ");
 
+        /* ---------- INPUT ---------- */
         char cmd; int ch;
         if (scanf(" %c", &cmd) != 1) break;
         while ((ch = getchar()) != '\n' && ch != EOF) {}
@@ -276,7 +288,10 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
         if (cmd == 'Q') {
             if (m->type == LOC_FOREST &&
                 player->x == m->campfire_x && player->y == m->campfire_y) {
-                printf("Домой! Этажей: %d, золото: %d\n", m->floors_passed, player->gold);
+                printf("Домой! Этажей: %d, золото: %d\n",
+                       m->floors_passed, player->gold);
+                save_diary(player, *day, *hour, item_names,
+                           m->floors_passed, trip_resources, trip_monsters);
                 running = 0;
             } else if (m->type == LOC_FOREST)
                 printf("Домой только с костра ^.\n");
@@ -290,29 +305,60 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
         else if (cmd == 'S') dy =  1;
         else if (cmd == 'A') dx = -1;
         else if (cmd == 'D') dx =  1;
-        else { printf("?\n"); continue; }
+        else { snprintf(event, EVENT_MSG_MAX, "?"); continue; }
+
+        /* ---------- UPDATE ---------- */
+        int tx = player->x + dx, ty = player->y + dy;
+
+        int ent_idx = find_entity_at(ents, ent_count, tx, ty);
+        if (ent_idx >= 0) {
+            int r = entity_interact(ents, ent_count, m, player,
+                                    tx, ty, item_names,
+                                    event, EVENT_MSG_MAX);
+            if (!ents[ent_idx].is_alive) {
+                if (ents[ent_idx].type == ENT_TREE ||
+                    ents[ent_idx].type == ENT_ROCK) trip_resources++;
+                else if (ents[ent_idx].type == ENT_MONSTER) trip_monsters++;
+            }
+            if (r == INTERACT_HERO_DEAD) { evacuate = 1; running = 0; }
+            if (*hour >= NIGHT_HOUR && *hour < SLEEP_HOUR) {
+                printf("Ночь...\n"); evacuate = 1; running = 0;
+            }
+            continue;
+        }
 
         int r = move_hero(m, player, dx, dy);
 
-        if (r == MOVE_BLOCKED) printf("Туда нельзя.\n");
-        else if (r == MOVE_CAMP) printf("У костра. Q — домой.\n");
-        else if (r == MOVE_OK) {
+        if (r == MOVE_BLOCKED) {
+            snprintf(event, EVENT_MSG_MAX, "Туда нельзя.");
+        } else if (r == MOVE_CAMP) {
+            snprintf(event, EVENT_MSG_MAX, "У костра. Q — домой.");
+        } else if (r == MOVE_OK) {
             int cost = step_stamina_cost(&player->backpack);
             player->stamina -= cost;
-            if (cost == 3) printf("Перегруз! -%d вын.\n", cost);
-            if (player->stamina <= 0) { printf("Без сил...\n"); evacuate = 1; running = 0; }
-        }
-        else if (r == MOVE_CAVE_ENTRANCE || r == MOVE_NEW_FOREST) {
+            if (cost > 1)
+                snprintf(event, EVENT_MSG_MAX, "Перегруз! -%d вын.", cost);
+            else
+                snprintf(event, EVENT_MSG_MAX, "Шаг.");
+            if (player->stamina <= 0) {
+                player->stamina = 0;
+                snprintf(event, EVENT_MSG_MAX, "Без сил...");
+                evacuate = 1; running = 0;
+            }
+        } else if (r == MOVE_CAVE_ENTRANCE) {
             int was_forest = (m->type == LOC_FOREST);
             int old_x = player->x, old_y = player->y;
 
+            free_entities(ents, ent_count);
+            ents = NULL; ent_count = 0;
             free_map_quiet(m);
             m = create_map(MIN_FOREST_SIZE, MIN_FOREST_SIZE);
             if (!m) { printf("Ошибка памяти!\n"); return; }
 
             if (was_forest) {
                 generate_cave(m, player);
-                printf("Вы вошли в пещеру...\n");
+                ents = generate_entities(m, m->floors_passed, &ent_count);
+                snprintf(event, EVENT_MSG_MAX, "Вы вошли в пещеру...");
             } else {
                 m->floors_passed++;
                 generate_forest(m, player);
@@ -325,7 +371,7 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
                 int gx = old_x, gy = old_y;
                 if (dy == -1) gy = m->height - 2;
                 if (dy ==  1) gy = 1;
-                if (dx == -1) gx = m->width - 2;
+                if (dx == -1) gx = m->width  - 2;
                 if (dx ==  1) gx = 1;
                 if (gx < 1) gx = 1;
                 if (gx >= m->width  - 1) gx = m->width  - 2;
@@ -335,7 +381,9 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
                     for (int ry = 1; ry < m->height - 1; ry++) {
                         int done = 0;
                         for (int rx = 1; rx < m->width - 1; rx++)
-                            if (m->cells[ry][rx] == CELL_FLOOR) { gx = rx; gy = ry; done = 1; break; }
+                            if (m->cells[ry][rx] == CELL_FLOOR) {
+                                gx = rx; gy = ry; done = 1; break;
+                            }
                         if (done) break;
                     }
                 }
@@ -343,17 +391,28 @@ void run_adventure(struct Player *player, int *day, int *hour,char item_names[MA
                 player->x = gx; player->y = gy;
                 m->cells[gy][gx] = CELL_HERO;
 
-                printf("Новый лес. Этаж: %d, золото: %d\n", m->floors_passed + 1, player->gold);
+                ents = generate_entities(m, m->floors_passed, &ent_count);
+                snprintf(event, EVENT_MSG_MAX,
+                         "Новый лес. Этаж: %d, золото: %d",
+                         m->floors_passed + 1, player->gold);
             }
 
-            if (*hour >= NIGHT_HOUR && *hour < SLEEP_HOUR) { printf("Ночь...\n"); evacuate = 1; running = 0; }
-            else if (player->stamina <= 0) { printf("Без сил...\n"); evacuate = 1; running = 0; }
+            if (*hour >= NIGHT_HOUR && *hour < SLEEP_HOUR) {
+                printf("Ночь...\n"); evacuate = 1; running = 0;
+            } else if (player->stamina <= 0) {
+                player->stamina = 0;
+                printf("Без сил...\n"); evacuate = 1; running = 0;
+            }
         }
     }
 
     if (evacuate) {
         player->gold /= GOLD_EVAC_PENALTY;
         printf("Эвакуация! Золото: %d\n", player->gold);
+        save_diary(player, *day, *hour, item_names,
+                   m->floors_passed, trip_resources, trip_monsters);
     }
+
+    free_entities(ents, ent_count);
     free_map(m);
 }
