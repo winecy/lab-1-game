@@ -149,8 +149,110 @@ void free_entities(struct Entity *entities, int count)
 }
 
 
-int entity_interact(struct Entity *ents, int count,        
+int entity_interact(struct Entity *ents, int count,
                     struct Map *m, struct Player *player,
                     int tx, int ty,
                     char item_names[MAX_ITEMS][MAX_NAME_LEN],
                     char *event, int event_size)
+{
+    int idx = find_entity_at(ents, count, tx, ty);
+    if (idx < 0) return INTERACT_BLOCKED;
+    struct Entity *e = &ents[idx];
+
+    player->stamina -= ACTION_STAMINA_COST;
+
+    switch (e->type) {
+    case ENT_TREE:
+    case ENT_ROCK: {
+        int dmg = calc_damage(player->attack, 0);
+        e->hp -= dmg;
+        const char *what = (e->type == ENT_TREE) ? "дереву" : "камню";
+        if (e->hp <= 0) {
+            e->is_alive = 0;
+            m->cells[ty][tx] = CELL_FLOOR;
+            int id = e->drop_item_id;
+            if (id > 0 && id < MAX_ITEMS &&
+                backpack_add(&player->backpack, id) == 0) {
+                snprintf(event, event_size,
+                         "Вы добыли %s! (урон %d)", item_names[id], dmg);
+            } else {
+                snprintf(event, event_size, "Рюкзак полон! Ресурс пропал.");
+            }
+        } else {
+            snprintf(event, event_size,
+                     "Удар по %s: -%d HP (осталось %d/%d)",
+                     what, dmg, e->hp, e->max_hp);
+        }
+        break;
+    }
+    case ENT_HEAL: {
+        e->is_alive = 0;
+        m->cells[ty][tx] = CELL_FLOOR;
+        int hp_before = player->hp, st_before = player->stamina;
+        player->hp += HEAL_HP_RESTORE;
+        if (player->hp > player->max_hp) player->hp = player->max_hp;
+        player->stamina += HEAL_STAM_RESTORE;
+        if (player->stamina > player->max_stamina) player->stamina = player->max_stamina;
+        snprintf(event, event_size,
+                 "Исцеление: +%d HP, +%d вын.",
+                 player->hp - hp_before, player->stamina - st_before);
+        break;
+    }
+    case ENT_MONSTER: {
+        int dmg_to_monster = 0, dmg_to_hero = 0;
+        while (e->hp > 0 && player->hp > 0) {
+            int dmg = calc_damage(player->attack, e->defense);
+            e->hp -= dmg;
+            dmg_to_monster += dmg;
+            if (e->hp <= 0) break;
+            int back = calc_damage(e->attack, player->defense);
+            player->hp -= back;
+            dmg_to_hero += back;
+        }
+        if (player->hp <= 0) {
+            player->hp = 0;
+            snprintf(event, event_size,
+                     "Вы пали в бою! Монстр нанёс %d урона.", dmg_to_hero);
+            return INTERACT_HERO_DEAD;
+        }
+        e->is_alive = 0;
+        m->cells[ty][tx] = CELL_FLOOR;
+        player->gold += e->gold_reward;
+        int trophy = 0;
+        if (rand() % 100 < MONSTER_TROPHY_CHANCE) {
+            if (backpack_add(&player->backpack, e->drop_item_id) == 0)
+                trophy = 1;
+        }
+        snprintf(event, event_size,
+                 "Монстр побеждён! Урон: -%d, +%d золота%s",
+                 dmg_to_hero, e->gold_reward, trophy ? " и трофей" : "");
+        break;
+    }
+    }
+
+    if (player->stamina <= 0) {
+        player->stamina = 0;
+        snprintf(event, event_size, "Без сил...");
+        return INTERACT_HERO_DEAD;
+    }
+    return INTERACT_OK;
+}
+
+
+void entity_render(struct Map *m, const struct Entity *ents, int count)   // ← ЗДЕСЬ
+{
+    printf("\n");
+    for (int y = 0; y < m->height; y++) {
+        for (int x = 0; x < m->width; x++) {
+            char c = m->cells[y][x];
+            for (int i = 0; i < count; i++) {
+                if (ents[i].is_alive && ents[i].x == x && ents[i].y == y) {
+                    c = ents[i].symbol;
+                    break;
+                }
+            }
+            putchar(c);
+        }
+        putchar('\n');
+    }
+}
