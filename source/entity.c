@@ -25,6 +25,13 @@
 #define ENTITY_GOLD_MULT_NUM   13    
 #define ENTITY_GOLD_MULT_DEN   10
 
+#define HEAL_HP_RESTORE         25
+#define HEAL_STAM_RESTORE       15
+#define MONSTER_TROPHY_CHANCE   40
+
+#define ACTION_STAMINA_COST      2    
+#define EVENT_MSG_MAX          128    
+
 
 static int scale_int(int base, int num, int den, int depth)
 {
@@ -93,6 +100,13 @@ static int find_entity_at(const struct Entity *ents, int count, int x, int y)
         if (ents[i].is_alive && ents[i].x == x && ents[i].y == y)
             return i;
     return -1;
+}
+
+
+static int calc_damage(int attack, int defense)
+{
+    int dmg = attack - defense / 2;
+    return dmg < 1 ? 1 : dmg;
 }
 
 
