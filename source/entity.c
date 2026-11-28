@@ -147,3 +147,10 @@ void free_entities(struct Entity *entities, int count)
     printf("Память массива сущностей по адресу %p освобождена\n", (void *)entities);
     free(entities);
 }
+
+
+int entity_interact(struct Entity *ents, int count,        
+                    struct Map *m, struct Player *player,
+                    int tx, int ty,
+                    char item_names[MAX_ITEMS][MAX_NAME_LEN],
+                    char *event, int event_size)
