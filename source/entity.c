@@ -114,3 +114,12 @@ struct Entity *generate_entities(struct Map *m, int level_depth, int *out_count)
     printf("Сгенерировано сущностей на этаже: %d (глубина %d)\n", made, level_depth);
     return ents;
 }
+
+
+void free_entities(struct Entity *entities, int count)
+{
+    (void)count;
+    if (entities == NULL) return;
+    printf("Память массива сущностей по адресу %p освобождена\n", (void *)entities);
+    free(entities);
+}
