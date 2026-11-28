@@ -1,0 +1,168 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "utils.h"
+#include "player.h"
+#include "map.h"
+#include "inventory_weight.h"
+
+enum MenuAction {
+    MENU_EXIT          = 0,
+    MENU_INVENTORY     = 1,
+    MENU_PUT_ITEM      = 2,
+    MENU_DROP_ITEM     = 3,
+    MENU_UNIQUE        = 4,
+    MENU_SEARCH        = 5,
+    MENU_DIARY         = 6,
+    MENU_ANALYZE_LOGS  = 7,
+    MENU_ADVENTURE     = 8,
+    MENU_CREATE_PLAYER = 9,
+    MENU_PLAYER_CARD   = 10,
+    MENU_TIME          = 11,
+    MENU_BACKPACK      = 12
+};
+
+enum TimeAction {
+    TIME_BACK  = 0,
+    TIME_SHOW  = 1,
+    TIME_WAIT  = 2,
+    TIME_SLEEP = 3
+};
+
+static int max_safe_wait(int hour)
+{
+    if (hour >= NIGHT_HOUR && hour < SLEEP_HOUR) return 0;
+    if (hour >= SLEEP_HOUR)
+        return (HOURS_PER_DAY - hour) + NIGHT_HOUR - 1;
+    return NIGHT_HOUR - hour - 1;
+}
+
+static void time_menu(int *day, int *hour, struct Player *player)
+{
+    int choice = read_int_safe(
+        "[1] Посмотреть время\n[2] Ждать\n[3] Лечь спать\n[0] Назад\nВыбор: ",
+        0, 3);
+
+    switch ((enum TimeAction)choice) {
+    case TIME_SHOW:
+        printf("Текущее время: день %d, час %d:00\n", *day, *hour);
+        break;
+    case TIME_WAIT: {
+        int maxw = max_safe_wait(*hour);
+        if (maxw < 1) {
+            printf("До ночи меньше часа — нужно спать.\n");
+            return;
+        }
+        char prompt[PROMPT_BUF_MAX];
+        snprintf(prompt, sizeof(prompt), "Сколько часов ждать (1..%d): ", maxw);
+        int wait = read_int_safe(prompt, 1, maxw);
+        *hour += wait;
+        while (*hour >= HOURS_PER_DAY) { *hour -= HOURS_PER_DAY; (*day)++; }
+        printf("Время: день %d, час %d:00\n", *day, *hour);
+        break;
+    }
+    case TIME_SLEEP:
+        if (!player) { printf("Сначала создайте персонажа!\n"); return; }
+        (*day)++;
+        *hour = SLEEP_HOUR;
+        rest_player(player);
+        printf("Новый день: день %d, час %d:00\n", *day, *hour);
+        break;
+    case TIME_BACK:
+    default:
+        break;
+    }
+}
+
+static void backpack_menu(struct Player *player,
+                          char item_names[MAX_ITEMS][MAX_NAME_LEN])
+{
+    if (!player) { printf("Сначала создайте персонажа!\n"); return; }
+    enum { BP_BACK = 0, BP_SHOW = 1, BP_BUY = 2 };
+    int sub = read_int_safe(
+        "[1] Показать рюкзак\n"
+        "[2] Купить подсумок (+10 ёмкости за 50 золота)\n"
+        "[0] Назад\nВыбор: ", 0, 2);
+
+    switch (sub) {
+    case BP_SHOW: backpack_show(&player->backpack, item_names); break;
+    case BP_BUY:  backpack_buy_pouch(&player->backpack, &player->gold); break;
+    case BP_BACK:
+    default: break;
+    }
+}
+
+int main(void)
+{
+    srand((unsigned)time(NULL));
+
+    char item_names[MAX_ITEMS][MAX_NAME_LEN];
+    load_item_names(item_names);
+
+    struct Player *player = NULL;
+    int day = 1, hour = 8;
+
+    while (1)
+    {
+        printf("\nВыбери пункт:\n");
+        printf("[%d]  Выход\n",                        MENU_EXIT);
+        printf("[%d]  Посмотреть инвентарь\n",         MENU_INVENTORY);
+        printf("[%d]  Положить предмет\n",             MENU_PUT_ITEM);
+        printf("[%d]  Выбросить предмет\n",            MENU_DROP_ITEM);
+        printf("[%d]  Уникальные находки\n",           MENU_UNIQUE);
+        printf("[%d]  Поиск предмета\n",               MENU_SEARCH);
+        printf("[%d]  Запись в дневник\n",             MENU_DIARY);
+        printf("[%d]  Анализ логов\n",                 MENU_ANALYZE_LOGS);
+        printf("[%d] Отправиться в приключение\n",     MENU_ADVENTURE);
+        printf("[%d] Создать/пересоздать персонажа\n", MENU_CREATE_PLAYER);
+        printf("[%d] Карточка персонажа\n",            MENU_PLAYER_CARD);
+        printf("[%d] Управление временем\n",           MENU_TIME);
+        printf("[%d] Рюкзак / купить подсумок\n",      MENU_BACKPACK);
+
+        int userAction = read_int_safe("Выбор: ", MENU_EXIT, MENU_BACKPACK);
+
+        switch ((enum MenuAction)userAction) {
+        case MENU_EXIT:
+            free_player(player);
+            printf("Пока-пока!\n");
+            return 0;
+        case MENU_INVENTORY:     show_inventory(player, item_names); break;
+        case MENU_PUT_ITEM:      put_item(player); break;
+        case MENU_DROP_ITEM:     drop_item(player); break;
+        case MENU_UNIQUE:        unique_items(player, item_names); break;
+        case MENU_SEARCH:        search_item(player, item_names); break;
+        case MENU_DIARY:
+            save_diary(player, day, hour, item_names, -1, 0, 0);
+            break;
+        case MENU_ANALYZE_LOGS:  analyze_logs(); break;
+        case MENU_ADVENTURE:
+            run_adventure(player, &day, &hour, item_names);
+            break;
+        case MENU_CREATE_PLAYER:
+            if (player != NULL)
+            {
+                int confirm = read_int_safe(
+                    "Удалить текущего персонажа? (1-да, 0-нет): ", 0, 1);
+                if (!confirm) break;
+                free_player(player);
+                player = NULL;
+            }
+            player = create_player(item_names);
+            break;
+        case MENU_PLAYER_CARD:
+            show_player_card(player, day, hour, item_names);
+            break;
+        case MENU_TIME:
+            time_menu(&day, &hour, player);
+            break;
+        case MENU_BACKPACK:
+            backpack_menu(player, item_names);
+            break;
+        default:
+            printf("Неверный ввод\n");
+            break;
+        }
+    }
+}
