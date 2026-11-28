@@ -4,6 +4,8 @@
 #include "player.h"
 #include "utils.h"
 
+struct Map;
+
 enum EntityType {
     ENT_TREE = 0,
     ENT_ROCK,
