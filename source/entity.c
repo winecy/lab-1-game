@@ -23,3 +23,13 @@
 #define ENTITY_ATK_MULT_DEN     5
 #define ENTITY_GOLD_MULT_NUM   13    
 #define ENTITY_GOLD_MULT_DEN   10
+
+static int scale_int(int base, int num, int den, int depth)
+{
+    long long v = base;
+    for (int i = 0; i < depth; i++) {
+        v = v * num / den;
+        if (v > 1000000) { v = 1000000; break; }
+    }
+    return (int)v;
+}
