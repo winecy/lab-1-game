@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "entity.h"
+#include "map.h"
 
 #define ENTITY_DENSITY_PCT      15
 #define ENTITY_MIN_COUNT         5
@@ -83,4 +84,33 @@ static void fill_entity(struct Entity *e, enum EntityType t,
         e->drop_item_id = MONSTER_TROPHY_ITEM_ID;
         break;
     }
+}
+
+struct Entity *generate_entities(struct Map *m, int level_depth, int *out_count)
+{
+    *out_count = 0;
+    if (m == NULL) return NULL;
+
+    int area = (m->height - 2) * (m->width - 2);
+    int count = area * ENTITY_DENSITY_PCT / 100;
+    if (count < ENTITY_MIN_COUNT) count = ENTITY_MIN_COUNT;
+
+    struct Entity *ents = malloc(count * sizeof(*ents));
+    if (!ents) { printf("Ошибка: не удалось выделить память под сущности!\n"); return NULL; }
+
+    int made = 0, guard = 0, guard_max = count * ENTITY_GEN_GUARD_MULT;
+    while (made < count && guard++ < guard_max) {
+        int x = 1 + rand() % (m->width  - 2);
+        int y = 1 + rand() % (m->height - 2);
+        if (m->cells[y][x] != CELL_FLOOR) continue;
+        if (x == m->campfire_x && y == m->campfire_y) continue;
+        if (find_entity_at(ents, made, x, y) >= 0) continue;
+        if (x == m->width / 2 && y == m->height / 2) continue;
+
+        fill_entity(&ents[made], random_type(), x, y, level_depth);
+        made++;
+    }
+    *out_count = made;
+    printf("Сгенерировано сущностей на этаже: %d (глубина %d)\n", made, level_depth);
+    return ents;
 }
