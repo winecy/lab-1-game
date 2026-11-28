@@ -245,7 +245,7 @@ int move_hero(struct Map *m, struct Player *player, int dx, int dy)
 
 // ---- приключение --------------------------------------------------------
 
-void run_adventure(struct Player *player, int *day, int *hour)
+void run_adventure(struct Player *player, int *day, int *hour,char item_names[MAX_ITEMS][MAX_NAME_LEN])
 {
     if (!player) { printf("Сначала создайте персонажа!\n"); return; }
     if (player->stamina <= 0) { printf("Нет выносливости! Отдохните.\n"); return; }
