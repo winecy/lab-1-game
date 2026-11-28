@@ -29,4 +29,17 @@ enum InteractResult {
     INTERACT_BLOCKED
 };
 
+struct Entity *generate_entities(struct Map *m, int level_depth, int *out_count);
+void free_entities(struct Entity *entities, int count);
+
+int find_entity_at(const struct Entity *ents, int count, int x, int y);   
+
+int entity_interact(struct Entity *ents, int count,                       
+                    struct Map *m, struct Player *player,
+                    int tx, int ty,
+                    char item_names[MAX_ITEMS][MAX_NAME_LEN],
+                    char *event, int event_size);
+
+void entity_render(struct Map *m, const struct Entity *ents, int count);
+
 #endif // ENTITY_H
