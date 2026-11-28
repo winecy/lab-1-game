@@ -69,6 +69,7 @@ void generate_forest(struct Map *m, struct Player *player);
 void generate_cave(struct Map *m, struct Player *player);
 void print_map(struct Map *m);
 int  move_hero(struct Map *m, struct Player *player, int dx, int dy);
-void run_adventure(struct Player *player, int *day, int *hour);
-
+void run_adventure(struct Player *player, int *day, int *hour,
+                   char item_names[MAX_ITEMS][MAX_NAME_LEN]);
+                   
 #endif // MAP_H
