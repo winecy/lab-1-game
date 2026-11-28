@@ -10,11 +10,13 @@ struct Player {
     char name[PLAYER_NAME_MAX];
     int  hp;
     int  max_hp;
-    int  stamina;
+    int  stamina; 
     int  max_stamina;
     int  gold;
-    int  x, y;                          // координаты на карте
-    struct Backpack backpack;           // инвентарь со весом и загрузкой
+    int  x, y;
+    int  attack;     
+    int  defense;     
+    struct Backpack backpack;
 };
 
 // прототипы (реализация — player.c)----------------------------------------
