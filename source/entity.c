@@ -86,6 +86,16 @@ static void fill_entity(struct Entity *e, enum EntityType t,
     }
 }
 
+
+static int find_entity_at(const struct Entity *ents, int count, int x, int y)
+{
+    for (int i = 0; i < count; i++)
+        if (ents[i].is_alive && ents[i].x == x && ents[i].y == y)
+            return i;
+    return -1;
+}
+
+
 struct Entity *generate_entities(struct Map *m, int level_depth, int *out_count)
 {
     *out_count = 0;
