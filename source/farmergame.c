@@ -37,6 +37,14 @@ enum TimeAction {
 
 // управление временем------------------------------------------------------
 
+static int max_safe_wait(int hour)
+{
+    if (hour >= NIGHT_HOUR && hour < SLEEP_HOUR) return 0;
+    if (hour >= SLEEP_HOUR)
+        return (HOURS_PER_DAY - hour) + NIGHT_HOUR - 1;
+    return NIGHT_HOUR - hour - 1;
+}
+
 static void time_menu(int *day, int *hour, struct Player *player)
 {
     int choice = read_int_safe(
@@ -48,19 +56,23 @@ static void time_menu(int *day, int *hour, struct Player *player)
         printf("Текущее время: день %d, час %d:00\n", *day, *hour);
         break;
 
+    
     case TIME_WAIT: {
-        int wait = read_int_safe("Сколько часов ждать (1..24): ", 1, HOURS_PER_DAY);
-        int target = *hour + wait;
-        if (*hour < NIGHT_HOUR && target > NIGHT_HOUR)
-        {
-            printf("Нельзя пройти границу 02:00 без сна!\n");
+        int maxw = max_safe_wait(*hour);
+        if (maxw < 1) {
+            printf("До ночи меньше часа — нужно спать.\n");
             return;
         }
+        char prompt[128];
+        snprintf(prompt, sizeof(prompt), "Сколько часов ждать (1..%d): ", maxw);
+        int wait = read_int_safe(prompt, 1, maxw);
+
         *hour += wait;
         while (*hour >= HOURS_PER_DAY) { *hour -= HOURS_PER_DAY; (*day)++; }
         printf("Время: день %d, час %d:00\n", *day, *hour);
         break;
     }
+  
 
     case TIME_SLEEP:
         if (!player) { printf("Сначала создайте персонажа!\n"); return; }
@@ -140,9 +152,9 @@ int main(void)
         case MENU_DROP_ITEM:     drop_item(player); break;
         case MENU_UNIQUE:        unique_items(player, item_names); break;
         case MENU_SEARCH:        search_item(player, item_names); break;
-        case MENU_DIARY:         save_diary(player, day, hour, item_names); break;
+        case MENU_DIARY:         save_diary(player, day, hour, item_names, -1, 0, 0);break;
         case MENU_ANALYZE_LOGS:  analyze_logs(); break;
-        case MENU_ADVENTURE:     run_adventure(player, &day, &hour); break;
+        case MENU_ADVENTURE:     run_adventure(player, &day, &hour, item_names);break;
 
         case MENU_CREATE_PLAYER:
             if (player != NULL)
