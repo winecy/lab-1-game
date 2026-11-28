@@ -52,7 +52,6 @@ static void resize_map_cells(struct Map *m, int h, int w)
     m->height = h; m->width = w;
 }
 
-// ---- BFS ----------------------------------------------------------------
 
 static int bfs_reach(struct Map *m, int sx, int sy,
                      char reach[MAX_FOREST_SIZE][MAX_FOREST_SIZE])
@@ -102,13 +101,6 @@ void generate_forest(struct Map *m, struct Player *player)
     if (side == 1) { ey = h - 1; ex = 1 + rand() % (w-2); fy = h - 2; fx = ex; }
     if (side == 2) { ex = 0;     ey = 1 + rand() % (h-2); fx = 1;     fy = ey; }
     if (side == 3) { ex = w - 1; ey = 1 + rand() % (h-2); fx = w - 2; fy = ey; }
-
-    for (int y = 1; y < h - 1; y++)
-        for (int x = 1; x < w - 1; x++) {
-            if (x == fx && y == fy) continue;
-            if (rand() % 100 < 18)
-                m->cells[y][x] = (rand() % 2 == 0) ? CELL_TREE : CELL_ROCK;
-        }
 
     m->cells[ey][ex] = CELL_FLOOR;
     m->cells[fy][fx] = CELL_FLOOR;
@@ -230,23 +222,22 @@ int move_hero(struct Map *m, struct Player *player, int dx, int dy)
 {
     int nx = player->x + dx, ny = player->y + dy;
     if (nx < 0 || nx >= m->width || ny < 0 || ny >= m->height)
-    {
-        if (m->type == LOC_FOREST) return MOVE_CAVE_ENTRANCE;
         return MOVE_BLOCKED;
-    }
 
     char c = m->cells[ny][nx];
-    if (c == CELL_TREE || c == CELL_ROCK || c == CELL_WALL) return MOVE_BLOCKED;
+    if (c == CELL_WALL) return MOVE_BLOCKED;
 
     int at_camp = (m->type == LOC_FOREST &&
                    player->x == m->campfire_x && player->y == m->campfire_y);
+
+    if (c == CELL_CAVE) {
+        m->cells[player->y][player->x] = at_camp ? CELL_CAMP : CELL_FLOOR;
+        player->x = nx; player->y = ny;
+        return MOVE_CAVE_ENTRANCE;
+    }
+
     m->cells[player->y][player->x] = at_camp ? CELL_CAMP : CELL_FLOOR;
-
     player->x = nx; player->y = ny;
-
-    if (c == CELL_CAVE) return MOVE_NEW_FOREST;
-    if (m->type == LOC_FOREST && c == CELL_CAVE) return MOVE_CAVE_ENTRANCE;
-
     m->cells[ny][nx] = CELL_HERO;
     if (c == CELL_CAMP) return MOVE_CAMP;
     return MOVE_OK;
