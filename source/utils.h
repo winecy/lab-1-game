@@ -24,6 +24,9 @@
 #define START_HP       100
 #define START_STAMINA   50
 #define START_GOLD     100
+#define START_ATTACK        5
+#define START_DEFENSE       2
+#define ACTION_STAMINA_COST 2   // активное действие (удар/бой)
 
 // прототипы утилит (реализация — utils.c)----------------------------------
 
