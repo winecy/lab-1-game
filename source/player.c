@@ -64,7 +64,8 @@ void show_player_card(struct Player *player, int day, int hour,
     printf("Золото: %d\n", player->gold);
     printf("Игровое время: день %d, час %d:00\n", day, hour);
     printf("Реальное время: %s\n", timebuf);
-
+    printf("Атака: %d | Защита: %d\n", player->attack, player->defense);
+    
     backpack_show(&player->backpack, item_names);
 
     printf("===========================\n");
