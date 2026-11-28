@@ -24,6 +24,8 @@ struct Player *create_player(char item_names[MAX_ITEMS][MAX_NAME_LEN])
     p->stamina     = START_STAMINA;
     p->max_stamina = START_STAMINA;
     p->gold        = START_GOLD;
+    p->attack      = 5;        
+    p->defense     = 2;        
     p->x = 0;
     p->y = 0;
 
